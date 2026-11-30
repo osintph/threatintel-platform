@@ -17,6 +17,10 @@ CERT_DIR="${CERT_DIR:-/etc/nginx/certs}"
 LE_LIVE="${LE_LIVE:-/etc/letsencrypt/live}"
 CONF="${NGINX_CONF_OUT:-/etc/nginx/conf.d/darkweb.conf}"
 WEBROOT=/var/www/certbot
+# Server blocks an operator mounts read-only (for other sites sharing this
+# nginx) and the folder of the ones that passed nginx -t at this start.
+EXTRA_DIR="${NGINX_EXTRA_DIR:-/etc/nginx/extra.d}"
+EXTRA_ON="${NGINX_EXTRA_ENABLED:-/etc/nginx/extra.enabled}"
 mkdir -p "$CERT_DIR" "$WEBROOT"
 
 log() { echo "[nginx] $*"; }
@@ -117,6 +121,9 @@ EOF
 write_nginx_config() {
   local listen_tls="443 ssl" listen_plain="80" name="${DOMAIN:-_}"
   : > "$CONF"
+  # Extra files are enabled again, one by one, by enable_extra_confs.
+  mkdir -p "$EXTRA_ON"
+  rm -f "$EXTRA_ON"/*.conf
 
   if [[ -n "$DOMAIN" ]]; then
     # Unknown host names end here instead of reaching the dashboard.
@@ -340,12 +347,41 @@ EOF
     log "threatwatch vhost configured for: ${THREATWATCH_DOMAIN}"
   fi
 
-  # Extra server blocks the operator mounts read-only at /etc/nginx/extra.d,
-  # for other sites that share this nginx. They are part of the config from
-  # the first start, so a restart or recreate never drops them. An absent or
-  # empty folder matches nothing.
-  echo "include /etc/nginx/extra.d/*.conf;" >> "$CONF"
+  # Extra server blocks from $EXTRA_DIR that passed nginx -t at this start
+  # (see enable_extra_confs). They are part of the config from the first
+  # start, so a restart or recreate never drops them. An absent or empty
+  # folder matches nothing.
+  echo "include $EXTRA_ON/*.conf;" >> "$CONF"
   log "Config written."
+}
+
+# Enable the files in $EXTRA_DIR one at a time. Each is linked into
+# $EXTRA_ON and kept only if nginx -t passes with it, so a broken extra file
+# (a missing certificate, a typo) is left out and logged, and every other
+# site on this nginx still starts. A link, not a copy: an edit to a kept file
+# is picked up by nginx -s reload, which refuses a broken edit and keeps
+# running the old config. A new or repaired file needs a restart.
+enable_extra_confs() {
+  local f name err
+  mkdir -p "$EXTRA_ON"
+  rm -f "$EXTRA_ON"/*.conf
+  [[ -d "$EXTRA_DIR" ]] || return 0
+  if ! err="$(nginx -t 2>&1)"; then
+    log "WARNING: extra.d: base config fails nginx -t, so no extra file is enabled: $(printf '%s\n' "$err" | grep -m1 -E 'emerg|error' || printf '%s' "$err" | head -n1)"
+    return 0
+  fi
+  for f in "$EXTRA_DIR"/*.conf; do
+    [[ -e "$f" ]] || continue
+    name="$(basename "$f")"
+    ln -sfn "$f" "$EXTRA_ON/$name"
+    if err="$(nginx -t 2>&1)"; then
+      log "extra.d: $name enabled."
+    else
+      rm -f "$EXTRA_ON/$name"
+      log "WARNING: extra.d: $name LEFT OUT, nginx -t failed: $(printf '%s\n' "$err" | grep -m1 -E 'emerg|error' || printf '%s' "$err" | head -n1)"
+    fi
+  done
+  return 0
 }
 
 # ── Main ──────────────────────────────────────────────────────────────────────
@@ -373,6 +409,7 @@ if [[ -n "$DOMAIN" && -n "$SSL_EMAIL" ]]; then
   fi
 
   write_nginx_config
+  enable_extra_confs
   echo "0 12 * * * certbot renew --quiet && nginx -s reload" | crontab -
   crond -b 2>/dev/null || true
   warn_damaged_lineages
@@ -380,6 +417,7 @@ else
   log "No DOMAIN — using self-signed."
   ensure_all_certs
   write_nginx_config
+  enable_extra_confs
 fi
 
 nginx -t
