@@ -234,7 +234,7 @@ server {
     location ~ /\. { return 404; }
 
     location = / { try_files /index.html =404; }
-    location ~ ^/(index|services|about|falconeye|news|contact|threat-brief|links)\.html\$ { try_files \$uri =404; }
+    location ~ ^/(index|services|about|falconeye|news|contact|threat-brief|links|privacy)\.html\$ { try_files \$uri =404; }
     location = /404.html { internal; }
     location = /robots.txt { try_files \$uri =404; }
     location ~ ^/assets/css/[A-Za-z0-9_-]+\.css\$ { try_files \$uri =404; }
@@ -339,6 +339,12 @@ server {
 EOF
     log "threatwatch vhost configured for: ${THREATWATCH_DOMAIN}"
   fi
+
+  # Extra server blocks the operator mounts read-only at /etc/nginx/extra.d,
+  # for other sites that share this nginx. They are part of the config from
+  # the first start, so a restart or recreate never drops them. An absent or
+  # empty folder matches nothing.
+  echo "include /etc/nginx/extra.d/*.conf;" >> "$CONF"
   log "Config written."
 }
 
