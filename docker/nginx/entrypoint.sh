@@ -219,19 +219,38 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     root /var/www/osintph-www;
     index index.html;
-    location /.well-known/acme-challenge/ { root $WEBROOT; }
-    location / { try_files \$uri \$uri/ =404; }
     error_page 404 /404.html;
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml application/json;
+
+    # Default deny. The document root is a git checkout that also holds the
+    # site's sources, tools and docs, so only the published paths below are
+    # served and every other path returns 404, including files added later.
+    # A new page or asset type is not published until it is listed here.
+    location ^~ /.well-known/acme-challenge/ { root $WEBROOT; }
+    location / { return 404; }
+    # Dotfiles and dot-directories anywhere (.git, .gitignore, ...). First
+    # regex, so it wins over the allowlist patterns below.
+    location ~ /\. { return 404; }
+
+    location = / { try_files /index.html =404; }
+    location ~ ^/(index|services|about|falconeye|news|contact|threat-brief|links)\.html\$ { try_files \$uri =404; }
+    location = /404.html { internal; }
+    location = /robots.txt { try_files \$uri =404; }
+    location ~ ^/assets/css/[A-Za-z0-9_-]+\.css\$ { try_files \$uri =404; }
+    location ~ ^/assets/js/[A-Za-z0-9_-]+\.js\$ { try_files \$uri =404; }
+    location ~ ^/assets/(fonts/[A-Za-z0-9_-]+\.woff2|img/[A-Za-z0-9_/-]+\.(png|jpg|jpeg|webp|svg|ico))\$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        try_files \$uri =404;
+    }
+    location ~ ^/files/[A-Za-z0-9_-]+\.pdf\$ { try_files \$uri =404; }
+
+    # Retired URLs.
     location = /index-de.html { return 301 /index.html; }
     location = /index-th.html { return 301 /index.html; }
     location = /contact-th.html { return 301 /contact.html; }
-    location ~* \.(svg|png|jpg|jpeg|gif|ico|webp|woff2?)$ {
-        expires 30d;
-        add_header Cache-Control "public, immutable";
-    }
-    gzip on;
-    gzip_types text/css application/javascript image/svg+xml application/json;
-    location ~ /\.(?!well-known/) { deny all; }
+    location = /headerlens.html { return 301 "https://falconeye.osintph.info/#email"; }
 }
 EOF
     log "www virtual host configured for: ${WWW_DOMAIN}"
