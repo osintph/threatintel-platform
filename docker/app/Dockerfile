@@ -1,5 +1,5 @@
 # Base image pinned by digest; .github/dependabot.yml proposes updates monthly.
-FROM python:3.11-slim@sha256:65bd3d9f1d7fa268dd1909973ba7eb4bdf41f6dcf2cfbe76ba9528b170f3fd79
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
