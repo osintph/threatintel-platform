@@ -1,5 +1,5 @@
 # Base image pinned by digest; .github/dependabot.yml proposes updates monthly.
-FROM nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 
 RUN apk add --no-cache openssl certbot certbot-nginx bash
 
